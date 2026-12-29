@@ -1,0 +1,36 @@
+# Rusty Lens
+
+![Rusty Lens](docs/images/banner.svg)
+
+[Download the latest Windows release](https://github.com/rusty-win-tools/Lens/releases/latest)
+
+Extract text, tables and QR payloads from a screen region or local image. Lens runs on Windows 10/11 (x64 and ARM64) without an account, cloud OCR or a separate capture tool.
+
+## Read a region
+
+1. Run `Lens.exe`. Choose **Capture region**, press **F8** in Lens, or use **Ctrl+Alt+L** globally while Lens is running. If another program owns that shortcut, use the button or F8.
+2. Drag in either direction, including across displays. Lens hides its window and freezes the virtual desktop. Release to capture; **Esc** or right-click cancels. Alternatively, use **Open image** (**Ctrl+O**) or drop a PNG, JPEG, BMP or WebP file.
+3. Switch views with **Ctrl+1 / 2 / 3**. **Show source** displays an in-memory reference. Each view has an independent editable result.
+   - **Text:** correct the Windows OCR transcription. Normal selection and editing shortcuts work.
+   - **Table:** review the inferred grid. Turn off **Grid view** to edit TSV with tabs between cells and newlines between rows. Copy into a spreadsheet or save a UTF-8 `.tsv` file.
+   - **QR codes:** read decoded payloads as plain text. Multiple codes are separated by a blank line. Non-UTF-8 and NUL-containing payloads are displayed in hexadecimal. Lens does not open links or execute payloads.
+4. **Ctrl+Shift+C** copies the entire current result. **Ctrl+S** saves it as a new UTF-8 text or TSV file; existing files are never overwritten. The editor also has a right-click menu. **Ctrl+B** collapses the sidebar.
+
+## Accuracy and privacy
+
+- Windows Media OCR uses a language installed for the current Windows profile. If unavailable, install OCR support for the desired language in Windows Settings. QR decoding uses the Rust `rqrr` library and works independently of Windows OCR.
+- Use sharp, upright text and tightly cropped tables with visible gaps. Rows are grouped by physical position; word spacing and alignment estimate cell boundaries. Merged cells, wrapping, tight spacing and complex layouts may need correction. Treat decoded links and spreadsheet formulas as untrusted.
+- Include the whole QR code and its quiet margin. Glare, distortion and very small codes can prevent decoding. Protected windows may appear blank. The frozen desktop is limited to 80 megapixels; selected regions and images to 40 megapixels and 32,768 pixels per side. Large images may be reduced for OCR or preview. Transparent inputs are composited over white.
+- Processing is local. No screenshot, OCR output, image path or history is written by Lens automatically. The desktop bitmap is released after selection. Only the current result and preview are kept in memory until replacement, **Clear** or exit. The app stores appearance preferences and a session lock in `%LOCALAPPDATA%\Lens`. Explicit saves and clipboard copies leave the app; other programs can read them. Clearing Lens does not erase those exports.
+
+## Build
+
+Use current stable Rust for the Windows MSVC toolchain, Visual Studio C++ build tools and the Windows SDK. The UI, picker and OCR adapter are vendored in this repository. Cargo resolves the remaining dependencies using `Cargo.lock`.
+
+```powershell
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
+.\release.ps1
+```
+
+Use `.\release.ps1 -Architecture arm64` with the corresponding Rust target and MSVC libraries for ARM64. To include the optional in-memory GDI-to-Windows-OCR test, run `cargo test --locked -- --include-ignored` with a recognizer that reads Latin digits installed.
