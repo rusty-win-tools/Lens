@@ -6,7 +6,7 @@ Extract text, tables and QR payloads from a screen region or local image. Lens r
 
 ## Windows downloads
 
-Sign in to GitHub with access to this repository. Check **Settings > System > About > System type** if you're unsure which file to use.
+Choose the download that matches **Settings > System > About > System type**. No GitHub account is required.
 
 | Your PC | Installer | Portable |
 | --- | --- | --- |
@@ -17,7 +17,9 @@ Sign in to GitHub with access to this repository. Check **Settings > System > Ab
 - **Portable:** Extract the ZIP to a folder and run `Lens.exe`. No setup is required.
 
 The [latest release](https://github.com/rusty-win-tools/Lens/releases/latest) includes standalone executables and checksums.
-To check a download, compare its `Get-FileHash` result in PowerShell with the entry for that filename in `SHA256SUMS.txt` (portable files) or `MSI-SHA256SUMS.txt` (installers).
+To verify an MSI, ZIP or EXE, open PowerShell in your download folder and run
+`Get-FileHash .\Lens-windows-x64.msi -Algorithm SHA256`, replacing the filename with yours.
+Compare the hash with the entry for that filename in `SHA256SUMS.txt` from the same release.
 
 ## Read a region
 
@@ -35,6 +37,25 @@ To check a download, compare its `Get-FileHash` result in PowerShell with the en
 - Use sharp, upright text and tightly cropped tables with visible gaps. Rows are grouped by physical position; word spacing and alignment estimate cell boundaries. Merged cells, wrapping, tight spacing and complex layouts may need correction. Treat decoded links and spreadsheet formulas as untrusted.
 - Include the whole QR code and its quiet margin. Glare, distortion and very small codes can prevent decoding. Protected windows may appear blank. The frozen desktop is limited to 80 megapixels; selected regions and images to 40 megapixels and 32,768 pixels per side. Large images may be reduced for OCR or preview. Transparent inputs are composited over white.
 - Processing is local. No screenshot, OCR output, image path or history is written by Lens automatically. The desktop bitmap is released after selection. Only the current result and preview are kept in memory until replacement, **Clear** or exit. The app stores appearance preferences and a session lock in `%LOCALAPPDATA%\Lens`. Explicit saves and clipboard copies leave the app; other programs can read them. Clearing Lens does not erase those exports.
+
+## Worksets and offline guide
+
+Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
+saved worksets and the built-in guide. Press Enter to open the first matching page.
+Choose **Build**, add pages in the order you use them, rearrange the steps and
+save a named workset. Reopen it under **Saved** and choose a step to go there.
+Press **Ctrl+Alt+J** again to pick up at the next step. A step changes the view;
+it never automatically runs a command. Up to 24 worksets are stored locally in
+`worksets.txt` alongside appearance settings.
+
+To reuse inputs, drop them into the app first. **Attach last drop** adds up to
+64 local paths to a draft. Saving records the paths in plain text, not the files
+or unsaved changes. Review the list and use **Open inputs in this view** to send
+it through the normal drop handler. Existing format and item limits still apply.
+Removing a workset never removes source files.
+
+From Hub or a shortcut, `Lens.exe --handoff "C:\Example\input"` routes local
+paths through the same import flow at startup. Use supported input types only.
 
 ## Build
 
