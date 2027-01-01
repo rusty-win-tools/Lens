@@ -16,11 +16,15 @@ public sealed partial class MainWindow
         var suffix = format == "table" ? ".tsv" : ".txt";
         var name = new TextBox { Header = "File name", MaxLength = 80,
             Text = format switch { "table" => "Table", "qr" => "QR codes", _ => "Text" } };
+        var destination = Note(folder);
+        destination.IsTextSelectionEnabled = true;
         var content = new StackPanel { Spacing = 8, Children =
         {
-            Note(folder), name, Note($"A UTF-8 {suffix} copy will be created. If the name is taken, a number will be added.")
+            Caption("Folder"), RustyUi.Inset(new ScrollViewer { Content = destination, MaxHeight = 110 }),
+            name, Note($"A UTF-8 {suffix} copy will be created. If the name is taken, a number will be added.")
         }};
-        var prompt = new ContentDialog { XamlRoot = Root.XamlRoot, Title = "Save a new file", PrimaryButtonText = "Save",
+        var prompt = new ContentDialog { XamlRoot = Root.XamlRoot, RequestedTheme = Root.RequestedTheme,
+            Title = "Save a new file", PrimaryButtonText = "Save",
             CloseButtonText = "Cancel", Content = content, DefaultButton = ContentDialogButton.Close };
         name.TextChanged += (_, _) => prompt.IsPrimaryButtonEnabled = !string.IsNullOrWhiteSpace(name.Text);
         hostDialog = true;
@@ -30,34 +34,33 @@ public sealed partial class MainWindow
 
     private void BuildLensGuide()
     {
-        var shortcuts = new StackPanel { Spacing = 8, Children =
+        Grid Shortcut(string key, string action) => RustyUi.Cells((RustyUi.Badge(key), 1), (Note(action), 1.7));
+        var capture = Section(Heading("Choose a region"),
+            Note("Press F8 in Lens, then drag on the frozen desktop. Press Esc or right-click to cancel."),
+            CaptureToggle(), Note("The global shortcut is off by default and works only while Lens is running."));
+        var shortcuts = Section(Heading("Shortcuts"),
+            Shortcut("Ctrl+O", "Open a local PNG, JPEG, BMP or WebP"),
+            Shortcut("Ctrl+1 / 2 / 3", "Text, table or QR codes"),
+            Shortcut("Ctrl+Shift+C", "Copy the whole result"),
+            Shortcut("Ctrl+S", "Save a new UTF-8 file"));
+        var review = RustyUi.Tiles(new[]
         {
-            Heading("Choose a region"), CaptureToggle(),
-            Note("Off by default. When enabled, Ctrl+Alt+L starts selection while Lens is running. F8 always works in Lens. Drag on the frozen desktop, or press Esc or right-click to cancel."),
-            Note("Ctrl+O opens one local PNG, JPEG, BMP or WebP. Use Ctrl+1, Ctrl+2 and Ctrl+3 for Text, Table and QR codes. Ctrl+Shift+C copies a whole result. Ctrl+S saves a new UTF-8 file.")
-        }};
-        var review = new StackPanel { Spacing = 8, Children =
-        {
-            Heading("Review all three results"),
-            Note("An installed Windows OCR language is needed for Text and Table. Check handwriting, rotated text, low contrast and small letters carefully. Use the wheel to zoom into the source, drag to pan and double-click to fit."),
-            Note("A tight crop helps infer columns. Select a row number to locate the original row before editing. Select a grid cell or turn off Grid view to correct the TSV. Merged cells and wrapping often need adjustment."),
-            Note("QR decoding works even without OCR. Links and formulas are untrusted text. Lens never opens them. Codes are separated by blank lines. Non-UTF-8 data or NUL bytes are shown in hexadecimal.")
-        }};
-        var privacy = new StackPanel { Spacing = 8, Children =
-        {
-            Heading("Local processing"),
-            Note("Choose files up to 256 MiB, 40 megapixels and 32,768 pixels per side. Large images may use a reduced preview. Clear removes the in-memory preview and results. Clipboard and saved copies are outside Lens.")
-        }};
+            Section(Heading("Text"), Note("Text and Table need an installed Windows OCR language. Check handwriting, rotated text, low contrast and small letters. Zoom with the wheel, drag to pan and double-click to fit.")),
+            Section(Heading("Table"), Note("A tight crop helps infer columns. Select a row number to locate the original row before editing. Select a cell or turn off Grid view to correct the TSV. Check merged cells, wrapping and formulas.")),
+            Section(Heading("QR codes"), Note("QR decoding works without OCR. Treat links and formulas as untrusted text. Lens never opens them. Codes are separated by blank lines. Non-UTF-8 data or NUL bytes appear in hexadecimal."))
+        }, 228, 3);
+        var privacy = Section(Heading("Local processing"),
+            Note("Choose files up to 256 MiB, 40 megapixels and 32,768 pixels per side. Large images may use a reduced preview. Clear removes the in-memory preview and results. Clipboard and saved copies are outside Lens."));
         AddPage("Guide", "\uE897", new ScrollViewer { Content = new StackPanel
-            { Spacing = 12, Children = { Card(shortcuts), Card(review), Card(privacy) } } },
-            commands: Bar(ActionButton("Open image", () => ImportAsync("open")),
+            { Spacing = 12, Padding = new Thickness(0, 0, 6, 0), Children = { RustyUi.Pair(capture, shortcuts, 680), review, privacy } } },
+            commands: RustyUi.Toolbar(ActionButton("Open image", () => ImportAsync("open")),
                 ActionButton("Capture region", () => ImportAsync("region"), true)));
     }
 
     private sealed partial class ResultPane
     {
         private readonly MainWindow owner;
-        private readonly StackPanel gridPager = Bar();
+        private readonly Grid gridPager = new();
         private readonly Grid preview = new();
         private readonly TextBlock sourceNote = Caption("In-memory preview");
         private readonly Rectangle highlight = new()
@@ -207,10 +210,21 @@ public sealed partial class MainWindow
             editor.Select(start, length);
         }
 
+        private void FitTable()
+        {
+            if (cells.Content is not Grid table) return;
+            int count = table.ColumnDefinitions.Count - 1;
+            table.Width = Math.Max(cells.ActualWidth - 12, 52 + count * 118);
+        }
+
         private void DrawTable()
         {
             const int rowPage = 24, columnPage = 8;
-            if (editor == null || editor.Text.Length == 0) { cells.Content = Note(empty); return; }
+            if (editor == null || editor.Text.Length == 0)
+            {
+                cells.Content = RustyUi.Empty("\uE80A", "No cells to display", "Turn off Grid view to enter tab-separated values.");
+                return;
+            }
             // Keep native selection offsets; WinUI can normalize CRLF on assignment.
             string text = editor.Text;
             var lines = new List<(int Start, int Length)>();
@@ -231,7 +245,7 @@ public sealed partial class MainWindow
             int endColumn = Math.Min(columns, firstColumn + columnPage);
             gridPager.Children.Clear();
             gridPager.Visibility = Visibility.Visible;
-            void Step(string glyph, string name, bool enabled, int rows, int cols)
+            Button Step(string glyph, string name, bool enabled, int rows, int cols)
             {
                 var step = IconButton(glyph, name);
                 step.IsEnabled = enabled;
@@ -241,25 +255,54 @@ public sealed partial class MainWindow
                     firstColumn += cols;
                     DrawTable();
                 };
-                gridPager.Children.Add(step);
+                return step;
             }
-            Step("\uE74A", "Previous rows", firstRow > 0, -rowPage, 0);
-            Step("\uE74B", "Next rows", endRow < lines.Count, rowPage, 0);
-            gridPager.Children.Add(new TextBlock { Text = $"Rows {firstRow + 1}–{endRow} of {lines.Count}    Columns {firstColumn + 1}–{endColumn} of {columns}",
-                VerticalAlignment = VerticalAlignment.Center });
-            Step("\uE72B", "Previous columns", firstColumn > 0, 0, -columnPage);
-            Step("\uE72A", "Next columns", endColumn < columns, 0, columnPage);
-            var body = new StackPanel { Spacing = 3 };
+            if (lines.Count > rowPage || columns > columnPage)
+            {
+                var moveRows = RustyUi.Toolbar(Step("\uE74A", "Previous rows", firstRow > 0, -rowPage, 0),
+                    Step("\uE74B", "Next rows", endRow < lines.Count, rowPage, 0));
+                var moveColumns = RustyUi.Toolbar(Step("\uE72B", "Previous columns", firstColumn > 0, 0, -columnPage),
+                    Step("\uE72A", "Next columns", endColumn < columns, 0, columnPage));
+                moveRows.Visibility = ShowIf(lines.Count > rowPage);
+                moveColumns.Visibility = ShowIf(columns > columnPage);
+                var range = Note($"Rows {firstRow + 1}–{endRow} of {lines.Count}  ·  Columns {firstColumn + 1}–{endColumn} of {columns}");
+                range.VerticalAlignment = VerticalAlignment.Center;
+                range.TextAlignment = TextAlignment.Center;
+                gridPager.Children.Add(Row(moveRows, range, moveColumns));
+            }
+            else gridPager.Children.Add(Caption($"{lines.Count} rows · {columns} columns"));
+
+            var body = new Grid { ColumnSpacing = 4, RowSpacing = 4 };
+            body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(52) });
+            body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+            void Place(FrameworkElement control, int row, int column)
+            {
+                Grid.SetRow(control, row);
+                Grid.SetColumn(control, column);
+                body.Children.Add(control);
+            }
+            Place(RustyUi.Cell("Row", true, true), 0, 0);
+            for (int c = firstColumn; c < endColumn; c++)
+            {
+                body.ColumnDefinitions.Add(new ColumnDefinition());
+                var heading = RustyUi.Inset(Caption($"Column {c + 1}"));
+                heading.Padding = new Thickness(8, 4, 8, 4);
+                Place(heading, 0, c - firstColumn + 1);
+            }
             bool originalRows = editor.Text == rendered && bands.Length == lines.Count;
             if (!originalRows) hint.Text = "Select a cell to edit the TSV. Edited rows are no longer linked to their original locations. Check formulas before pasting.";
             for (int r = firstRow; r < endRow; r++)
             {
                 int rowIndex = r;
-                var number = new Button { Content = (r + 1).ToString(), MinWidth = 50, IsEnabled = originalRows, Padding = new Thickness(4) };
+                int displayRow = r - firstRow + 1;
+                body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+                var number = new Button { Content = RustyUi.Cell((r + 1).ToString(), true), IsEnabled = originalRows,
+                    HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
+                    Style = StyleFor("SubtleButtonStyle"), Padding = new Thickness(4) };
                 AutomationProperties.SetName(number, $"Compare source row {r + 1}");
+                ToolTipService.SetToolTip(number, $"Show row {r + 1} in the source");
                 number.Click += (_, _) => ShowBand(rowIndex);
-                var row = Bar(number);
-                row.Spacing = 3;
+                Place(number, displayRow, 0);
                 var line = lines[r];
                 int at = line.Start, end = line.Start + line.Length;
                 for (int c = 0; c < endColumn && at <= end; c++)
@@ -270,19 +313,19 @@ public sealed partial class MainWindow
                     {
                         int offset = at, length = to - at;
                         string value = text.Substring(offset, length);
-                        var cell = new Button { Width = 148, Padding = new Thickness(8, 5, 8, 5),
+                        var cell = new Button { HorizontalAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(8, 5, 8, 5),
                             HorizontalContentAlignment = HorizontalAlignment.Stretch,
-                            Content = new TextBlock { Text = value, TextTrimming = TextTrimming.CharacterEllipsis } };
+                            Content = RustyUi.Cell(value, numeric: decimal.TryParse(value, out _)) };
                         AutomationProperties.SetName(cell, $"Edit row {r + 1}, column {c + 1}: {value}");
                         ToolTipService.SetToolTip(cell, value.Length == 0 ? "Empty cell" : value);
                         cell.Click += (_, _) => EditCell(rowIndex, offset, length);
-                        row.Children.Add(cell);
+                        Place(cell, displayRow, c - firstColumn + 1);
                     }
                     at = to + 1;
                 }
-                body.Children.Add(row);
             }
             cells.Content = body;
+            FitTable();
             cells.ChangeView(0, 0, null, true);
         }
     }
