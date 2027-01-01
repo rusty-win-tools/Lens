@@ -20,11 +20,11 @@ public sealed partial class MainWindow
 
     private static TextBlock Note(string text) => new() { Text = text, FontSize = 13, TextWrapping = TextWrapping.Wrap };
 
-    private static StackPanel Bar(params UIElement[] children)
+    private static Border Section(params UIElement[] children)
     {
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
-        foreach (var child in children) bar.Children.Add(child);
-        return bar;
+        var content = new StackPanel { Spacing = 8 };
+        foreach (var child in children) content.Children.Add(child);
+        return Card(content);
     }
 
     private static Grid Vertical(FrameworkElement top, FrameworkElement content, FrameworkElement bottom)
@@ -202,8 +202,8 @@ public sealed partial class MainWindow
         {
             HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch
         };
-        private readonly ColumnDefinition sourceColumn = new();
-        private readonly Border sourcePanel, loading, start;
+        private readonly Grid split = new();
+        private readonly Border sourcePanel, resultPanel, loading, start, warning;
         private readonly Button clear, copy, save, tab;
         private readonly Grid workspace;
         private readonly Grid editArea = new();
@@ -229,7 +229,7 @@ public sealed partial class MainWindow
             ToolTipService.SetToolTip(open, "Choose an image (Ctrl+O)");
             Commands = new ContentControl
             {
-                Content = Bar(clear, window.ActionButton("Paste image", () => window.ImportAsync("paste")), open, capture)
+                Content = RustyUi.Toolbar(clear, window.ActionButton("Paste image", () => window.ImportAsync("paste")), open, capture)
             };
             copy = window.ActionButton(format == "table" ? "Copy TSV" : "Copy all", () => window.ExportAsync(this, false), true);
             save = window.ActionButton(format == "table" ? "Save .tsv" : "Save .txt", () => window.ExportAsync(this, true));
@@ -250,7 +250,9 @@ public sealed partial class MainWindow
             grid.Click += (_, _) => SetMode();
             compare.Click += (_, _) => ShowSource();
             AutomationProperties.SetName(source, "Source image");
+            AutomationProperties.SetName(viewer, "Zoom and pan the source image");
             AutomationProperties.SetName(cells, "Detected table");
+            cells.SizeChanged += (_, _) => FitTable();
             BuildSource();
             Button Zoom(string icon, string label, float factor)
             {
@@ -262,33 +264,44 @@ public sealed partial class MainWindow
                 };
                 return button;
             }
-            var zoom = Bar(Zoom("\uE71F", "Zoom out", .7f), Zoom("\uE9A6", "Fit source", 0), Zoom("\uE8A3", "Zoom in", 1.45f));
-            sourcePanel = Card(Vertical(Row(Label("Source"), Caption(""), zoom), viewer, sourceNote));
-            sourcePanel.Margin = new Thickness(0, 0, 12, 0);
-            var body = new Grid();
-            body.ColumnDefinitions.Add(sourceColumn);
-            body.ColumnDefinitions.Add(new ColumnDefinition());
+            var zoom = RustyUi.Toolbar(Zoom("\uE71F", "Zoom out", .7f), Zoom("\uE9A6", "Fit source", 0), Zoom("\uE8A3", "Zoom in", 1.45f));
+            var level = RustyUi.Cell("1.0×", true, true);
+            viewer.ViewChanged += (_, _) => level.Text = $"{viewer.ZoomFactor:F1}×";
+            var image = RustyUi.Inset(viewer);
+            image.Padding = new Thickness(0);
+            sourcePanel = Card(Vertical(Row(Heading("Source"), level, zoom), image, sourceNote));
+            sourcePanel.Padding = new Thickness(10);
             var result = new Grid { Children = { editArea, cells } };
-            Grid.SetColumn(result, 1);
-            body.Children.Add(sourcePanel);
-            body.Children.Add(result);
-            var actions = Row(Bar(copy, save, tab), state, Bar(grid, compare));
-            var heading = new StackPanel { Spacing = 6, Children = { summary, notice, actions, gridPager } };
-            workspace = Vertical(heading, body, hint);
-            var introText = Heading(intro);
-            introText.TextWrapping = TextWrapping.Wrap;
-            start = Card(new ScrollViewer { Content = new StackPanel
+            var actions = RustyUi.Toolbar(copy, save, tab);
+            state.VerticalAlignment = VerticalAlignment.Center;
+            resultPanel = Card(Vertical(actions, result, state));
+            resultPanel.Padding = new Thickness(10);
+            split.ColumnDefinitions.Add(new ColumnDefinition());
+            split.ColumnDefinitions.Add(new ColumnDefinition());
+            split.RowDefinitions.Add(new RowDefinition());
+            split.RowDefinitions.Add(new RowDefinition());
+            split.Children.Add(sourcePanel);
+            split.Children.Add(resultPanel);
+            split.SizeChanged += (_, _) => ShowSource();
+            summary.VerticalAlignment = VerticalAlignment.Center;
+            var modes = Row(new FontIcon { Glyph = glyph, FontSize = 16 }, summary, RustyUi.Toolbar(grid, compare));
+            warning = RustyUi.Inset(Row(new FontIcon { Glyph = "\uE7BA", FontSize = 16 },
+                new ScrollViewer { Content = notice, MaxHeight = 68 }, new Grid()));
+            var heading = new StackPanel { Spacing = 6, Children = { modes, warning, gridPager } };
+            workspace = Vertical(heading, split, hint);
+            start = new Border { Child = new ScrollViewer { Content = new StackPanel
             {
-                MaxWidth = 460, VerticalAlignment = VerticalAlignment.Center, Spacing = 14,
+                MaxWidth = 490, HorizontalAlignment = HorizontalAlignment.Center, Spacing = 12,
                 Children =
                 {
-                    new FontIcon { Glyph = glyph, FontSize = 38, HorizontalAlignment = HorizontalAlignment.Left },
-                    introText, Note(help), Note("Capture a region (F8), paste a bitmap or drop one PNG, JPEG, BMP or WebP here."),
-                    Note("Processing stays on this PC. Lens keeps no image or result history. Guide includes the optional global shortcut.")
+                    RustyUi.Empty(glyph, intro, help),
+                    Row(RustyUi.Badge("F8"), Note("Capture a region. Press Esc or right-click to cancel."), new Grid()),
+                    Row(RustyUi.Badge("Ctrl+O"), Note("Open or drop a PNG, JPEG, BMP or WebP, or paste a bitmap."), new Grid()),
+                    Note("Lens processes images on this PC and keeps no history. Guide includes the optional global shortcut.")
                 }
-            }, VerticalContentAlignment = VerticalAlignment.Center });
+            }, VerticalContentAlignment = VerticalAlignment.Center } };
             content.Content = new Grid { Children = { start, workspace } };
-            loading = Card(Bar(ring, progress));
+            loading = Card(Row(ring, progress, new Grid()));
             loading.VerticalAlignment = VerticalAlignment.Center;
             loading.HorizontalAlignment = HorizontalAlignment.Center;
             loading.Visibility = Visibility.Collapsed;
@@ -308,7 +321,7 @@ public sealed partial class MainWindow
         {
             start.Visibility = Visibility.Visible;
             workspace.Visibility = clear.Visibility = Visibility.Collapsed;
-            original = rendered = saved = summary.Text = notice.Text = "";
+            original = rendered = saved = summary.Text = notice.Text = state.Text = hint.Text = "";
             source.Source = null;
             ResetTable();
             cells.Content = null;
@@ -324,11 +337,16 @@ public sealed partial class MainWindow
             editor = new TextBox
             {
                 AcceptsReturn = true, Text = original, PlaceholderText = empty, IsSpellCheckEnabled = false,
-                IsTextPredictionEnabled = false, FontSize = 16, Padding = new Thickness(12),
+                IsTextPredictionEnabled = false, FontSize = 15, Padding = new Thickness(12),
                 TextWrapping = Format == "table" ? TextWrapping.NoWrap : TextWrapping.Wrap,
                 VerticalContentAlignment = VerticalAlignment.Top
             };
-            if (Format == "table") editor.FontFamily = new FontFamily("Consolas");
+            if (Format == "table")
+            {
+                editor.FontFamily = new FontFamily("Consolas");
+                ScrollViewer.SetHorizontalScrollMode(editor, ScrollMode.Enabled);
+                ScrollViewer.SetHorizontalScrollBarVisibility(editor, ScrollBarVisibility.Auto);
+            }
             AutomationProperties.SetName(editor, title + " result");
             editor.ContextFlyout = EditorMenu(editor);
             rendered = saved = editor.Text;
@@ -336,10 +354,11 @@ public sealed partial class MainWindow
             editArea.Children.Add(editor);
             summary.Text = status;
             notice.Text = warning ?? "";
-            notice.Visibility = ShowIf(warning != null);
+            this.warning.Visibility = ShowIf(!string.IsNullOrWhiteSpace(warning));
             source.Source = image;
             sourceWidth = data.GetProperty("width").GetInt32();
             sourceHeight = data.GetProperty("height").GetInt32();
+            HideBand();
             if (Format == "table") bands = data.GetProperty("bands").Deserialize<int[][]>() ?? [];
             FitSource();
             viewer.ChangeView(0, 0, 1, true);
@@ -360,15 +379,27 @@ public sealed partial class MainWindow
         private void UpdateExport()
         {
             copy.IsEnabled = save.IsEnabled = editor?.Text.Length > 0;
-            state.Text = Dirty ? "Edited" : "";
+            state.Text = Dirty ? "Unsaved edits" : Format switch
+            {
+                "qr" => "Plain text · links never opened",
+                "table" => "Tab-separated values · UTF-8",
+                _ => "Plain text · UTF-8"
+            };
             if (editor?.Text != rendered) HideBand();
         }
 
         private void ShowSource()
         {
             bool visible = compare.IsChecked == true;
-            sourceColumn.Width = visible ? new GridLength(.75, GridUnitType.Star) : new GridLength(0);
+            bool stack = visible && split.ActualWidth < 680 && split.ActualHeight > 360;
             sourcePanel.Visibility = ShowIf(visible);
+            split.ColumnSpacing = visible && !stack ? 12 : 0;
+            split.RowSpacing = stack ? 12 : 0;
+            split.ColumnDefinitions[0].Width = visible ? new GridLength(stack ? 1 : .8, GridUnitType.Star) : new GridLength(0);
+            split.ColumnDefinitions[1].Width = stack ? new GridLength(0) : new GridLength(1, GridUnitType.Star);
+            split.RowDefinitions[1].Height = stack ? new GridLength(1.25, GridUnitType.Star) : new GridLength(0);
+            Grid.SetColumn(resultPanel, stack ? 0 : 1);
+            Grid.SetRow(resultPanel, stack ? 1 : 0);
         }
 
         private void SetMode()
