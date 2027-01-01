@@ -43,6 +43,13 @@ Compare the hash with the entry in [SHA256SUMS.txt](https://github.com/rusty-win
 - Include the whole QR code and its quiet margin. Glare, distortion and very small codes can prevent decoding. Protected windows may appear blank. The frozen desktop is limited to 80 megapixels; selected regions and images to 40 megapixels and 32,768 pixels per side. Large images may be reduced for OCR or preview. Transparent inputs are composited over white.
 - Processing is local. No screenshot, OCR output, image path or history is written by Lens automatically. The desktop bitmap is released after selection. Only the current result and preview are kept in memory until replacement, **Clear** or exit. The app stores appearance preferences and a session lock in `%LOCALAPPDATA%\Rusty\Lens.WinUI`. Explicit saves and clipboard copies leave the app; other programs can read them. Clearing Lens does not erase those exports.
 
+## App updates
+
+**App updates > Check for updates** compares this copy with the latest stable release on GitHub.
+Turn on **Check automatically** for daily checks while the app is open and an in-app notice for each new version.
+Checks are optional and off by default. They request only this app's public release address, never upload
+your files or install anything. Check preferences and results are saved locally.
+
 ## Worksets and offline guide
 
 Open **Worksets** from the sidebar or press **Ctrl+Alt+J**. Search page names,
